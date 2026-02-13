@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Health Task Manager</title>
+
+<style>
+:root{
+  --bg:#0f172a;
+  --card:#1e293b;
+  --accent:#22c55e;
+  --text:#e5e7eb;
+}
+
+body{
+  margin:0;
+  font-family:sans-serif;
+  background:var(--bg);
+  color:var(--text);
+}
+
+/* HEADER */
+header{
+  text-align:center;
+  padding:18px;
+  font-size:22px;
+  font-weight:bold;
+}
+
+/* PROGRESS RING */
+.progress{
+  display:flex;
+  justify-content:center;
+}
+svg{width:120px;height:120px;}
+circle{
+  fill:none;
+  stroke-width:10;
+  stroke:#334155;
+}
+#ring{
+  stroke:var(--accent);
+  stroke-dasharray:283;
+  stroke-dashoffset:283;
+  transition:.4s;
+}
+
+/* TASK LIST */
+#taskList{padding:15px;}
+.task{
+  background:var(--card);
+  margin-bottom:10px;
+  padding:12px;
+  border-radius:12px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+.task.done{
+  opacity:.6;
+  text-decoration:line-through;
+}
+.meta{
+  font-size:12px;
+  opacity:.7;
+}
+
+/* BUTTONS */
+button{
+  background:none;
+  border:none;
+  color:var(--text);
+  cursor:pointer;
+  font-size:16px;
+  margin-left:6px;
+}
+
+/* ANIMATED CHECK */
+.check{
+  width:22px;height:22px;
+  border:2px solid var(--accent);
+  border-radius:50%;
+  display:inline-block;
+}
+.check.done{
+  background:var(--accent);
+}
+.check.done::after{
+  content:"✓";
+  color:#000;
+  position:relative;
+  left:4px;top:-2px;
+}
+
+/* FAB */
+#addBtn{
+  position:fixed;
+  bottom:20px;right:20px;
+  width:60px;height:60px;
+  border-radius:50%;
+  background:var(--accent);
+  color:#000;
+  font-size:28px;
+}
+
+/* MODAL */
+#modal{
+  position:fixed;
+  inset:0;
+  background:#0008;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  transform:translateY(100%);
+  transition:.4s;
+}
+#modal.show{transform:translateY(0);}
+
+.box{
+  background:var(--card);
+  padding:20px;
+  border-radius:12px;
+  width:90%;
+  max-width:320px;
+}
+
+input,select{
+  width:100%;
+  padding:10px;
+  margin:6px 0;
+  border-radius:8px;
+  border:none;
+}
+
+#saveBtn{
+  background:var(--accent);
+  color:#000;
+  padding:10px;
+  width:100%;
+  border-radius:8px;
+}
+</style>
+</head>
+
+<body>
+
+<header>💪 Smart Health Tasks</header>
+
+<div class="progress">
+<svg>
+<circle cx="60" cy="60" r="45"></circle>
+<circle id="ring" cx="60" cy="60" r="45"></circle>
+</svg>
+</div>
+
+<div id="taskList"></div>
+
+<button id="addBtn">＋</button>
+
+<!-- MODAL -->
+<div id="modal">
+<div class="box">
+<h3>Health Task</h3>
+<input id="title" placeholder="Drink water">
+<select id="category">
+<option>Diet</option>
+<option>Workout</option>
+<option>Sleep</option>
+</select>
+<input type="datetime-local" id="time">
+<button id="saveBtn">Save</button>
+</div>
+</div>
+
+<script>
+(()=>{
+/* ================= STATE LAYER ================= */
+let state={
+  tasks:[],
+  editing:null
+};
+
+/* ================= DOM ================= */
+const taskList=document.getElementById("taskList");
+const addBtn=document.getElementById("addBtn");
+const modal=document.getElementById("modal");
+const saveBtn=document.getElementById("saveBtn");
+
+const titleInput=document.getElementById("title");
+const catInput=document.getElementById("category");
+const timeInput=document.getElementById("time");
+
+const ring=document.getElementById("ring");
+
+/* ================= STORAGE ================= */
+const load=()=>{
+  state.tasks=JSON.parse(localStorage.getItem("healthData")??"[]");
+};
+const persist=()=>{
+  localStorage.setItem("healthData",JSON.stringify(state.tasks));
+};
+
+/* ================= CRUD ================= */
+
+/* CREATE */
+const createTask=(task)=>{
+  state.tasks=[...state.tasks,task];
+};
+
+/* READ */
+const getTasks=()=>state.tasks;
+
+/* UPDATE */
+const updateTask=(id,data)=>{
+  state.tasks=state.tasks.map(t=>
+    t.id===id?{...t,...data}:t
+  );
+};
+
+/* DELETE */
+const deleteTask=(id)=>{
+  state.tasks=state.tasks.filter(t=>t.id!==id);
+};
+
+/* ================= LOGIC ================= */
+const uid=()=>Date.now();
+
+const updateProgress=()=>{
+  const total=state.tasks.length;
+  const done=state.tasks.filter(t=>t.done).length;
+  const pct=total?done/total:0;
+  ring.style.strokeDashoffset=283-(283*pct);
+};
+
+/* ================= UI RENDER ================= */
+const render=()=>{
+  taskList.innerHTML="";
+  getTasks().forEach(({id,title,category,time,done})=>{
+    const div=document.createElement("div");
+    div.className="task"+(done?" done":"");
+    div.dataset.id=id;
+
+    div.innerHTML=`
+      <div>
+        <b>${title}</b>
+        <div class="meta">${category} • ${time||"No time"}</div>
+      </div>
+      <div>
+        <span class="check ${done?"done":""}" data-act="toggle"></span>
+        <button data-act="edit">✏</button>
+        <button data-act="delete">🗑</button>
+      </div>
+    `;
+    taskList.appendChild(div);
+  });
+  updateProgress();
+};
+
+/* ================= EVENTS ================= */
+
+/* OPEN MODAL */
+addBtn.onclick=()=>{
+  modal.classList.add("show");
+};
+
+/* CLOSE MODAL */
+modal.onclick=e=>{
+  if(e.target===modal) modal.classList.remove("show");
+};
+
+/* SAVE TASK */
+saveBtn.onclick=()=>{
+  const task={
+    id:state.editing??uid(),
+    title:titleInput.value||"Untitled",
+    category:catInput.value,
+    time:timeInput.value,
+    done:false
+  };
+
+  if(state.editing){
+    updateTask(state.editing,task);
+    state.editing=null;
+  }else{
+    createTask(task);
+  }
+
+  persist();
+  render();
+  modal.classList.remove("show");
+  titleInput.value="";
+  timeInput.value="";
+};
+
+/* EVENT DELEGATION */
+taskList.onclick=e=>{
+  const btn=e.target.closest("[data-act]");
+  if(!btn) return;
+
+  const id=+btn.closest(".task").dataset.id;
+  const act=btn.dataset.act;
+
+  if(act==="delete"){
+    deleteTask(id);
+  }
+
+  if(act==="toggle"){
+    const t=state.tasks.find(x=>x.id===id);
+    updateTask(id,{done:!t.done});
+  }
+
+  if(act==="edit"){
+    const t=state.tasks.find(x=>x.id===id);
+    titleInput.value=t?.title ?? "";
+    catInput.value=t?.category ?? "Diet";
+    timeInput.value=t?.time ?? "";
+    state.editing=id;
+    modal.classList.add("show");
+  }
+
+  persist();
+  render();
+};
+
+/* ================= INIT FLOW ================= */
+load();
+render();
+
+})();
+</script>
+
+</body>
+</html>
